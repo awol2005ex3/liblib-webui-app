@@ -149,6 +149,8 @@ class GenerateViewModel : ViewModel() {
         if (local != null) {
             _state.update { it.copy(params = local) }
             LogStore.i(TAG, "使用本地保存的上次参数")
+            // 本地持久化的 LoRA cover 可能为空（如从图库恢复后保存的），补全预览图
+            fillLoraCovers()
         } else {
             LogStore.i(TAG, "本地无参数，尝试从服务端上次任务还原")
             viewModelScope.launch {
