@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -544,10 +545,33 @@ private fun LoraRow(
                 steps = 29,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                String.format(java.util.Locale.US, "%.2f", weight),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.width(44.dp)
+            // 权重手动输入框：滑杆与输入双向同步
+            var weightText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.2f", weight)) }
+            LaunchedEffect(weight) {
+                // 滑杆拖动时刷新文本；用户输入合法值时两者相等，不覆盖正在输入的内容
+                if (weightText.toFloatOrNull() != weight) {
+                    weightText = String.format(java.util.Locale.US, "%.2f", weight)
+                }
+            }
+            OutlinedTextField(
+                value = weightText,
+                onValueChange = { s ->
+                    weightText = s
+                    s.toFloatOrNull()?.let { v -> if (v in 0f..1.5f) onWeight(v) }
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .width(72.dp)
+                    .onFocusChanged { f ->
+                        // 失焦时规范化文本（越界值回退到当前权重）
+                        if (!f.isFocused) {
+                            val v = weightText.toFloatOrNull()?.coerceIn(0f, 1.5f) ?: weight
+                            weightText = String.format(java.util.Locale.US, "%.2f", v)
+                            if (v != weight) onWeight(v)
+                        }
+                    }
             )
         }
     }
