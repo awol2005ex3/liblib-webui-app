@@ -1,0 +1,15 @@
+.gradle
+.opencode
+.trae
+.workbuddy
+**/build
+keystore.properties
+*.jks
+*.keystore
+.agents
+.openidea
+.workbuddy
+.openidea
+.rcode
+*.log
+PLAN.md
