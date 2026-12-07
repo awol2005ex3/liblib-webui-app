@@ -2,6 +2,28 @@ package com.liblib.webui.data
 
 import org.json.JSONObject
 
+/**
+ * 拼阿里云 OSS 服务端缩放参数，得到预览图（SD 页面同款逻辑，见页面 _app chunk 的 ep 函数）。
+ * 页面从不直接加载原图：缩略 w_108、点开预览 w_640、format webp —— 几百 KB 级别。
+ * 不带参数的是全尺寸原图 PNG（2.7~7.7MB），下载慢且可能有非会员限制。
+ *
+ * @param width 缩放宽度，与页面一致用 640
+ */
+fun ossPreview(url: String, width: Int = 640): String {
+    if (url.isBlank()) return url
+    // 页面白名单：只有 .liblib.cloud / .liblib.art 域名走 OSS 处理
+    if (!url.contains(".liblib.cloud") && !url.contains(".liblib.art")) return url
+    if (url.contains("x-oss-process")) return url  // 已带参数不重复拼
+    val sep = if (url.contains("?")) "&" else "?"
+    val isGif = url.substringBefore('?').endsWith(".gif", ignoreCase = true)
+    // 页面逻辑：gif 不转 webp（会变静态），只缩放
+    return if (isGif) {
+        "$url${sep}x-oss-process=image/resize,w_$width,m_lfit"
+    } else {
+        "$url${sep}x-oss-process=image/resize,w_$width,m_lfit/format,webp"
+    }
+}
+
 /** 模型（底模/LoRA）搜索结果项 */
 data class ModelItem(
     val modelVersionId: Long,
@@ -47,7 +69,10 @@ data class GalleryItem(
     val id: String,
     val generateId: String,
     val outputId: String,
+    /** 原图 URL（originalImageId，优先展示） */
     val imgUrl: String,
+    /** 带水印 URL（imageId，加载失败时回退） */
+    val wmUrl: String,
     val width: Int,
     val height: Int,
     val createTime: String,
@@ -60,12 +85,14 @@ data class GalleryItem(
 
     companion object {
         fun fromJson(o: JSONObject): GalleryItem {
-            val imgUrl = o.optString("originalImageId").ifBlank { o.optString("imageId") }
+            val orig = o.optString("originalImageId")
+            val wm = o.optString("imageId")
             return GalleryItem(
                 id = o.optString("id"),
                 generateId = o.optString("generateId"),
                 outputId = o.optString("outputId"),
-                imgUrl = imgUrl,
+                imgUrl = orig.ifBlank { wm },
+                wmUrl = wm,
                 width = o.optInt("width"),
                 height = o.optInt("height"),
                 createTime = o.optString("createTime").ifBlank { o.optString("createTimeStr") },
@@ -88,7 +115,17 @@ data class GenerateParams(
     val cfgScale: Double = 3.5,
     val seed: Long = -1,
     val imgCount: Int = 1,
-    val loras: List<LoraItem> = emptyList()
+    val loras: List<LoraItem> = emptyList(),
+    // ---- 高分辨率（HiRes Fix）----
+    val hiResFix: Boolean = false,
+    val hiresSteps: Int = 30,
+    val denoisingStrength: Double = 0.75,
+    val upscaleBy: Double = 2.0,
+    /**
+     * 上次任务 text2img 的其余字段全量保留（clipSkip/seedExtra/quality/samplingMethod/
+     * hiResFixInfo.upscaler 等），提交时以 JSON 克隆为底、UI 字段覆盖 —— 保证历史参数不丢。
+     */
+    val text2imgExtras: JSONObject = JSONObject()
 )
 
 /** 任务列表/进度项（只取 UI 需要的字段，保留原始 JSON） */

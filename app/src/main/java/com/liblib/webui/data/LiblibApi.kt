@@ -62,27 +62,42 @@ object LiblibApi {
             .filter { it.isNotBlank() }
             .joinToString(",")
 
-        val text2img = JSONObject()
-            .put("prompt", p.prompt)
-            .put("negativePrompt", p.negativePrompt)
-            .put("extraNetwork", "")
-            .put("samplingMethod", 1)          // 站点默认 Euler
-            .put("samplingStep", p.steps)
-            .put("width", p.width)
-            .put("height", p.height)
-            .put("imgCount", p.imgCount)
-            .put("cfgScale", p.cfgScale)
-            .put("seed", p.seed)
-            .put("seedExtra", 0)
-            .put("clipSkip", 2)
-            .put("randnSource", 0)
-            .put("hiresSteps", 30)
-            .put("denoisingStrength", 0.75)
-            .put("restoreFaces", 0)
-            .put("hiResFix", 0)
-            .put("tiling", 0)
-            .put("quality", "1")
-            .put("original_prompt", p.prompt)
+        // 以历史任务的 text2img 全量字段为底（clipSkip/samplingMethod/quality/hiResFixInfo 等不丢），
+        // UI 控制的字段覆盖写入
+        val text2img = try {
+            JSONObject(p.text2imgExtras.toString())
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        if (!text2img.has("samplingMethod")) text2img.put("samplingMethod", 1)  // 站点默认 Euler
+        if (!text2img.has("quality")) text2img.put("quality", "1")
+        if (!text2img.has("clipSkip")) text2img.put("clipSkip", 2)
+        text2img.put("prompt", p.prompt)
+        text2img.put("negativePrompt", p.negativePrompt)
+        text2img.put("original_prompt", p.prompt)
+        text2img.put("samplingStep", p.steps)
+        text2img.put("width", p.width)
+        text2img.put("height", p.height)
+        text2img.put("imgCount", p.imgCount)
+        text2img.put("cfgScale", p.cfgScale)
+        text2img.put("seed", p.seed)
+        if (text2img.has("batchCount")) text2img.put("batchCount", p.imgCount)
+        if (text2img.has("batchSize")) text2img.put("batchSize", p.imgCount)
+        // 高分辨率（HiRes Fix）
+        text2img.put("hiResFix", if (p.hiResFix) 1 else 0)
+        text2img.put("hiresSteps", p.hiresSteps)
+        text2img.put("denoisingStrength", p.denoisingStrength)
+        val hri = try {
+            text2img.optJSONObject("hiResFixInfo")?.toString()?.let { JSONObject(it) }
+                ?: JSONObject()
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        hri.put("upscaleBy", p.upscaleBy)
+        hri.put("resizeWidth", (p.width * p.upscaleBy).toInt())
+        hri.put("resizeHeight", (p.height * p.upscaleBy).toInt())
+        if (!hri.has("upscaler")) hri.put("upscaler", 16)  // 无历史值时用常见 4x 放大模型 id
+        text2img.put("hiResFixInfo", hri)
 
         val additionalNetwork = JSONArray()
         for (lora in p.loras) {

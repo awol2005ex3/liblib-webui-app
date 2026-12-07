@@ -27,6 +27,11 @@ class ParamsStore(context: Context) {
             .put("cfgScale", p.cfgScale)
             .put("seed", p.seed)
             .put("imgCount", p.imgCount)
+            .put("hiResFix", if (p.hiResFix) 1 else 0)
+            .put("hiresSteps", p.hiresSteps)
+            .put("denoisingStrength", p.denoisingStrength)
+            .put("upscaleBy", p.upscaleBy)
+            .put("text2imgExtras", p.text2imgExtras)
             .put("loras", JSONArray().apply {
                 p.loras.forEach { l ->
                     put(JSONObject()
@@ -102,6 +107,11 @@ class ParamsStore(context: Context) {
                 seed = o.optLong("seed", -1),
                 imgCount = o.optInt("imgCount").takeIf { it != 0 }
                     ?: o.optInt("count", 1),
+                hiResFix = o.optInt("hiResFix", 0) == 1,
+                hiresSteps = o.optInt("hiresSteps", 30),
+                denoisingStrength = o.optDouble("denoisingStrength", 0.75),
+                upscaleBy = o.optDouble("upscaleBy", 2.0),
+                text2imgExtras = o.optJSONObject("text2imgExtras") ?: JSONObject(),
                 loras = loras
             )
         }
@@ -112,6 +122,7 @@ class ParamsStore(context: Context) {
          */
         fun fromGeniusPayload(payload: JSONObject): GenerateParams {
             val t2i = payload.optJSONObject("text2img") ?: JSONObject()
+            val hri = t2i.optJSONObject("hiResFixInfo")
             val merged = JSONObject()
                 .put("checkpointId", payload.optLong("checkpointId"))
                 .put("checkpointName", payload.optString("checkPointName"))
@@ -125,6 +136,12 @@ class ParamsStore(context: Context) {
                 .put("cfgScale", t2i.opt("cfgScale") ?: 3.5)
                 .put("seed", t2i.opt("seed") ?: -1)
                 .put("imgCount", t2i.optInt("imgCount", 1))
+                .put("hiResFix", t2i.optInt("hiResFix", 0))
+                .put("hiresSteps", t2i.optInt("hiresSteps", 30))
+                .put("denoisingStrength", t2i.opt("denoisingStrength") ?: 0.75)
+                .put("upscaleBy", hri?.opt("upscaleBy") ?: 2.0)
+                // text2img 全量保留（含 hiResFixInfo.upscaler、clipSkip 等），提交时 UI 字段覆盖
+                .put("text2imgExtras", t2i)
                 .put("loras", payload.optJSONArray("additionalNetwork") ?: JSONArray())
             return fromJson(merged)
         }

@@ -49,7 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.liblib.webui.data.AppServices
 import com.liblib.webui.data.GalleryItem
+import com.liblib.webui.data.ossPreview
+import com.liblib.webui.log.LogStore
 import com.liblib.webui.vm.GenerateViewModel
 
 /**
@@ -163,9 +166,8 @@ fun GalleryScreen(
                         Icon(Icons.Default.Close, contentDescription = "关闭")
                     }
                 }
-                AsyncImage(
-                    model = item.imgUrl,
-                    contentDescription = "历史图片",
+                GalleryImage(
+                    item = item,
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,9 +203,8 @@ private fun GalleryCell(item: GalleryItem, onClick: () -> Unit) {
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
     ) {
-        AsyncImage(
-            model = item.imgUrl,
-            contentDescription = item.createTime,
+        GalleryImage(
+            item = item,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().height(150.dp)
         )
@@ -215,4 +216,35 @@ private fun GalleryCell(item: GalleryItem, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
         )
     }
+}
+
+/**
+ * 图库图片：三级回退 —— 原图预览(640 webp) → 水印图预览(640) → 全尺寸原图。
+ * 页面同款 OSS 缩放参数（几百KB），避免直接下 2.7~7.7MB 原图被网络中断。
+ * 失败由 AppServices.imageLoader 的 Listener 写入日志。
+ */
+@Composable
+private fun GalleryImage(item: GalleryItem, contentScale: ContentScale, modifier: Modifier = Modifier) {
+    val candidates = remember(item.id) {
+        listOfNotNull(
+            ossPreview(item.imgUrl).ifBlank { null },
+            ossPreview(item.wmUrl).ifBlank { null },
+            item.imgUrl.ifBlank { null }
+        ).distinct()
+    }
+    var idx by remember(item.id) { mutableStateOf(0) }
+    val url = candidates.getOrElse(idx) { candidates.firstOrNull() ?: "" }
+    AsyncImage(
+        model = AppServices.imageRequest(url),
+        contentDescription = item.createTime,
+        imageLoader = AppServices.imageLoader,
+        contentScale = contentScale,
+        onError = {
+            if (idx < candidates.lastIndex) {
+                LogStore.w("Coil", "图片加载失败(${idx + 1}/${candidates.size})，回退下一级: ${candidates[idx + 1]}")
+                idx++
+            }
+        },
+        modifier = modifier
+    )
 }

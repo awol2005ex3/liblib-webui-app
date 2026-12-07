@@ -1,5 +1,6 @@
 package com.liblib.webui.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,8 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -292,6 +297,80 @@ fun GenerateScreen(
                 }
             }
 
+                // ---------- 高分辨率 HiRes Fix ----------
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("高清修复 HiResFix", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "低分底图放大重绘，输出约 ${(state.params.width * state.params.upscaleBy).toInt()}×${(state.params.height * state.params.upscaleBy).toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.params.hiResFix,
+                        onCheckedChange = { v ->
+                            vm.updateParams { it.copy(hiResFix = v) }
+                            vm.persistParams()
+                        }
+                    )
+                }
+                if (state.params.hiResFix) {
+                    StepRow(
+                        "高清步数", state.params.hiresSteps, 1..100,
+                        onChange = { v -> vm.updateParams { it.copy(hiresSteps = v) }; vm.persistParams() }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("重绘幅度", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Slider(
+                            value = state.params.denoisingStrength.toFloat(),
+                            onValueChange = { v ->
+                                vm.updateParams { it.copy(denoisingStrength = v.toDouble()) }
+                            },
+                            onValueChangeFinished = { vm.persistParams() },
+                            valueRange = 0.1f..1f,
+                            steps = 17,
+                            modifier = Modifier.weight(2f)
+                        )
+                        Text(
+                            String.format(java.util.Locale.CHINA, "%.2f", state.params.denoisingStrength),
+                            Modifier.width(52.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("放大倍率", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(2f)
+                        ) {
+                            listOf(1.5, 2.0, 3.0).forEach { f ->
+                                val selected =
+                                    (state.params.upscaleBy * 10).toInt() == (f * 10).toInt()
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.updateParams { it.copy(upscaleBy = f) }
+                                        vm.persistParams()
+                                    },
+                                    modifier = Modifier.weight(1f).height(44.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                ) {
+                                    Text("${f}x", fontSize = 14.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
             // ---------- 生成按钮 ----------
             Button(
                 onClick = { vm.submit() },
@@ -356,8 +435,12 @@ fun GenerateScreen(
                 ) {
                     state.resultImages.forEach { url ->
                         AsyncImage(
-                            model = url,
+                            model = com.liblib.webui.data.AppServices.imageRequest(
+                                com.liblib.webui.data.ossPreview(url)
+                            ),
                             contentDescription = "生成结果",
+                            imageLoader = com.liblib.webui.data.AppServices.imageLoader,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier
                                 .size(160.dp)
                                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))

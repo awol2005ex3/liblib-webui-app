@@ -144,7 +144,12 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
     "hiresSteps": 30, "denoisingStrength": 0.75,
     "restoreFaces": 0, "hiResFix": 0, "tiling": 0,
     "quality": "1",
-    "original_prompt": "..."         // 站点会带上，保持一致
+    "original_prompt": "...",         // 站点会带上，保持一致
+    "hiResFixInfo": {                 // hiResFix=1 时必带
+      "upscaler": 16,                 // 放大模型 id，枚举来自 /common/enums（UpscalerHiresEnum）
+      "upscaleBy": 2,                 // 放大倍率
+      "resizeWidth": 2048, "resizeHeight": 2048   // = width/height × upscaleBy
+    }
   },
   "additionalNetwork": [             // LoRA 列表，顺序即叠加顺序
     {
@@ -164,6 +169,13 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 ```
 
 **站点默认常量**（逆向自 `_app` chunk）：`SAMPLING_METHOD:1, SAMPLING_STEP:30, CFG_SCALE:3.5, SEED:-1, RESTORE_FACES:0, TILING:0, HI_RES_FIX:0, DENOISING_STRENGTH:0.75, PROMPT_MAGIC:1, NONE_MAGIC:0, SOURCE:0, BIZ_TYPE:22, USE_LCM:false`。
+
+**提交 payload 的组装约定**（`LiblibApi.buildTxt2ImgPayload`）：
+- 以 `GenerateParams.text2imgExtras`（上次任务 text2img 全量 JSON 的克隆）为底，UI 控制字段覆盖写入
+  —— clipSkip/samplingMethod/quality/hiResFixInfo.upscaler 等不丢；
+- `hiResFix/hiresSteps/denoisingStrength/upscaleBy` 是显式参数（UI 可编辑），提交时写入 text2img 与 hiResFixInfo；
+- `hiResFix` 用 0/1 数字，`quality` 用字符串 `"1"`，与页面一致；
+- 历史参数还原：图库 `taskParam.text2img` → `ParamsStore.fromGeniusPayload()`，全量存入 text2imgExtras。
 
 ### 4.5 TaskInfo（列表/进度响应）字段
 
