@@ -187,6 +187,69 @@ object LiblibApi {
         throw ApiException(-1, "进度响应异常")
     }
 
+    // ---------- 图库（历史参数） ----------
+
+    /**
+     * 图库历史列表。
+     * POST /gateway/sd-api/generate/image/history {pageNo,pageSize}
+     * -> data: {list:[{id,generateId,outputId,imageId,url,width,height,createTime,taskParam,param,...}],total,hasMore}
+     */
+    fun imageHistory(pageNo: Int = 1, pageSize: Int = 18): Pair<List<GalleryItem>, Boolean> {
+        val body = JSONObject()
+            .put("pageNo", pageNo)
+            .put("pageSize", pageSize)
+        val json = ApiClient.postJson("/gateway/sd-api/generate/image/history", body, session)
+        val data = json.optJSONObject("data") ?: JSONObject()
+        val list = ArrayList<GalleryItem>()
+        val arr = data.optJSONArray("list")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { list.add(GalleryItem.fromJson(it)) }
+            }
+        }
+        val hasMore = data.optBoolean("hasMore", false) ||
+            (data.optInt("total", 0) > pageNo * pageSize)
+        LogStore.d(TAG, "imageHistory page=$pageNo -> ${list.size} items hasMore=$hasMore " +
+            "total=${data.optInt("total", -1)}")
+        return list to hasMore
+    }
+
+    /** 解析图库条目的 taskParam，返回可直接灌入 UI 的参数 */
+    fun paramsFromGallery(item: com.liblib.webui.data.GalleryItem): GenerateParams? {
+        if (item.taskParam.isNotBlank()) {
+            try {
+                val payload = JSONObject(item.taskParam)
+                val p = ParamsStore.fromGeniusPayload(payload)
+                LogStore.i(TAG, "从图库 taskParam 还原参数: genId=${item.generateId} " +
+                    "ckpt=${p.checkpointVersionId} loras=${p.loras.size} ${p.width}x${p.height}")
+                return p
+            } catch (t: Exception) {
+                LogStore.w(TAG, "taskParam 解析失败，尝试 param: ${t.message}")
+            }
+        }
+        if (item.param.isNotBlank()) {
+            try {
+                val flat = JSONObject(item.param)
+                val merged = JSONObject()
+                    .put("checkpointId", flat.optLong("checkpointId"))
+                    .put("prompt", flat.optString("prompt"))
+                    .put("negativePrompt", flat.optString("negativePrompt"))
+                    .put("width", flat.optInt("width", 1024))
+                    .put("height", flat.optInt("height", 1024))
+                    .put("samplingStep", flat.optInt("samplingStep", 30))
+                    .put("cfgScale", flat.opt("cfgScale") ?: 3.5)
+                    .put("seed", flat.opt("seed") ?: -1)
+                    .put("imgCount", flat.optInt("imgCount", flat.optInt("batchCount", 1)))
+                val p = ParamsStore.fromGeniusPayload(merged)
+                LogStore.i(TAG, "从图库 param 还原参数(无LoRA): genId=${item.generateId}")
+                return p
+            } catch (t: Exception) {
+                LogStore.e(TAG, "param 解析失败", t)
+            }
+        }
+        return null
+    }
+
     // ---------- 取消 ----------
 
     fun cancelTask(generateId: String): JSONObject {

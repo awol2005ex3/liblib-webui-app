@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.liblib.webui.data.AppServices
 import com.liblib.webui.log.LogStore
 import com.liblib.webui.ui.GenerateScreen
+import com.liblib.webui.ui.GalleryScreen
 import com.liblib.webui.ui.LoginScreen
 import com.liblib.webui.ui.LogScreen
 import com.liblib.webui.vm.GenerateViewModel
@@ -33,7 +34,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Main, Login, Logs }
+private enum class Screen { Main, Login, Logs, Gallery }
 
 @Composable
 private fun AppRoot() {
@@ -45,6 +46,7 @@ private fun AppRoot() {
             GenerateScreen(
                 onOpenLogin = { screen = Screen.Login },
                 onOpenLogs = { screen = Screen.Logs },
+                onOpenGallery = { screen = Screen.Gallery },
                 vm = vm
             )
         }
@@ -61,6 +63,14 @@ private fun AppRoot() {
         Screen.Logs -> {
             BackHandler { screen = Screen.Main }
             LogScreen(onBack = { screen = Screen.Main })
+        }
+        Screen.Gallery -> {
+            BackHandler { screen = Screen.Main }
+            GalleryScreen(
+                onBack = { screen = Screen.Main },
+                onParamsLoaded = { screen = Screen.Main },
+                vm = vm
+            )
         }
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.liblib.webui.data.ApiException
 import com.liblib.webui.data.AppServices
 import com.liblib.webui.data.GenerateParams
+import com.liblib.webui.data.GalleryItem
 import com.liblib.webui.data.LiblibApi
 import com.liblib.webui.data.LoraItem
 import com.liblib.webui.data.ModelItem
@@ -35,7 +36,10 @@ data class UiState(
     val lastError: String? = null,
     val lastSubmitResp: String? = null,
     val resultImages: List<String> = emptyList(),
-    val info: String? = null
+    val info: String? = null,
+    val gallery: List<GalleryItem> = emptyList(),
+    val galleryLoading: Boolean = false,
+    val galleryHasMore: Boolean = false
 )
 
 class GenerateViewModel : ViewModel() {
@@ -376,9 +380,73 @@ class GenerateViewModel : ViewModel() {
         }
     }
 
+    // ---------- 图库（历史参数加载） ----------
+
+    fun loadGallery(reset: Boolean = true) {
+        if (!session.isLoggedIn) {
+            _state.update { it.copy(lastError = "请先登录") }
+            return
+        }
+        if (_state.value.galleryLoading) return
+        val page = if (reset) 1 else _state.value.gallery.size / GALLERY_PAGE_SIZE + 1
+        viewModelScope.launch {
+            _state.update { it.copy(galleryLoading = true) }
+            try {
+                val (list, hasMore) = withContext(Dispatchers.IO) {
+                    LiblibApi.imageHistory(page, GALLERY_PAGE_SIZE)
+                }
+                _state.update { s ->
+                    s.copy(
+                        gallery = if (reset) list else s.gallery + list,
+                        galleryHasMore = hasMore,
+                        galleryLoading = false
+                    )
+                }
+                LogStore.i(TAG, "图库加载 page=$page -> ${list.size} 张 (累计 ${if (reset) list.size else _state.value.gallery.size})")
+            } catch (t: Exception) {
+                LogStore.e(TAG, "图库加载失败", t)
+                _state.update {
+                    it.copy(galleryLoading = false, lastError = "图库加载失败: ${t.message}")
+                }
+            }
+        }
+    }
+
+    /** 把图库某张图的历史参数灌入表单并持久化 */
+    fun loadParamsFromGallery(item: GalleryItem) {
+        viewModelScope.launch {
+            try {
+                val p = withContext(Dispatchers.IO) { LiblibApi.paramsFromGallery(item) }
+                if (p == null) {
+                    _state.update { it.copy(lastError = "该图没有可用的参数信息") }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        params = p.copy(
+                            // 底模名若为空，尝试从已加载列表匹配
+                            checkpointName = p.checkpointName.ifBlank {
+                                it.ckptList.firstOrNull { c -> c.modelVersionId == p.checkpointVersionId }
+                                    ?.displayLabel ?: ""
+                            }
+                        ),
+                        info = "已加载 ${item.createTime} 的历史参数（LoRA ${p.loras.size} 个）",
+                        resultImages = listOfNotNull(item.imgUrl.ifBlank { null })
+                    )
+                }
+                paramsStore.save(_state.value.params)
+                LogStore.i(TAG, "图库参数已加载: ${item.createTime} genId=${item.generateId} loras=${p.loras.size}")
+            } catch (t: Exception) {
+                LogStore.e(TAG, "图库参数加载失败", t)
+                _state.update { it.copy(lastError = "参数加载失败: ${t.message}") }
+            }
+        }
+    }
+
     fun clearError() = _state.update { it.copy(lastError = null, info = null) }
 
     companion object {
         private const val TAG = "VM"
+        private const val GALLERY_PAGE_SIZE = 18
     }
 }

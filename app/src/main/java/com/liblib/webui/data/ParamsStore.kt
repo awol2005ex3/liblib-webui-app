@@ -114,6 +114,7 @@ class ParamsStore(context: Context) {
             val t2i = payload.optJSONObject("text2img") ?: JSONObject()
             val merged = JSONObject()
                 .put("checkpointId", payload.optLong("checkpointId"))
+                .put("checkpointName", payload.optString("checkPointName"))
                 .put("prompt", t2i.optString("prompt").ifBlank {
                     payload.optString("originalPrompt")
                 })

@@ -42,6 +42,40 @@ data class LoraItem(
     val baseType: Int
 )
 
+/** 图库（历史生成图片）条目 —— 来自 /gateway/sd-api/generate/image/history */
+data class GalleryItem(
+    val id: String,
+    val generateId: String,
+    val outputId: String,
+    val imgUrl: String,
+    val width: Int,
+    val height: Int,
+    val createTime: String,
+    /** 完整任务参数 JSON 字符串（含 checkpointId/text2img/additionalNetwork） */
+    val taskParam: String,
+    /** 备用扁平参数 JSON 字符串 */
+    val param: String
+) {
+    val hasParams: Boolean get() = taskParam.isNotBlank() || param.isNotBlank()
+
+    companion object {
+        fun fromJson(o: JSONObject): GalleryItem {
+            val imgUrl = o.optString("originalImageId").ifBlank { o.optString("imageId") }
+            return GalleryItem(
+                id = o.optString("id"),
+                generateId = o.optString("generateId"),
+                outputId = o.optString("outputId"),
+                imgUrl = imgUrl,
+                width = o.optInt("width"),
+                height = o.optInt("height"),
+                createTime = o.optString("createTime").ifBlank { o.optString("createTimeStr") },
+                taskParam = o.optString("taskParam"),
+                param = o.optString("param")
+            )
+        }
+    }
+}
+
 /** 文生图参数 */
 data class GenerateParams(
     val prompt: String = "",

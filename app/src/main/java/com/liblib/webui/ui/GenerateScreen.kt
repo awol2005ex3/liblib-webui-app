@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -78,6 +79,7 @@ private val HEIGHT_PRESETS = listOf(512, 640, 768, 896, 1024, 1216, 1280, 1536)
 fun GenerateScreen(
     onOpenLogin: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenGallery: () -> Unit = {},
     vm: GenerateViewModel = viewModel()
 ) {
     val state by vm.state.collectAsState()
@@ -98,6 +100,9 @@ fun GenerateScreen(
                         TextButton(onClick = { vm.onLogout() }) { Text("退出登录") }
                     } else {
                         TextButton(onClick = onOpenLogin) { Text("登录", fontWeight = FontWeight.Bold) }
+                    }
+                    IconButton(onClick = onOpenGallery) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = "图库")
                     }
                     IconButton(onClick = onOpenLogs) {
                         Icon(Icons.Default.List, contentDescription = "日志")
