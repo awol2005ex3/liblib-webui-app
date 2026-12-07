@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.liblib.webui.log.LogStore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 日志查看 + 导出（导出为 txt 通过系统分享面板发出，方便排查问题）。
@@ -46,6 +49,7 @@ fun LogScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var entries by remember { mutableStateOf(LogStore.snapshot()) }
     val listState = rememberLazyListState()
+    val timeFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US) }
 
     DisposableEffect(Unit) {
         LogStore.listener = { entries = it }
@@ -105,7 +109,7 @@ fun LogScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(entries.toList(), key = { it.time.toString() + it.msg.hashCode() }) { e ->
+                items(entries.toList(), key = { it.seq }) { e ->
                     Card(
                         Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -118,6 +122,10 @@ fun LogScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             buildString {
+                                append(timeFmt.format(Date(e.time)))
+                                append(" [")
+                                append(e.level)
+                                append("] ")
                                 append(e.tag)
                                 append(" | ")
                                 append(e.msg)

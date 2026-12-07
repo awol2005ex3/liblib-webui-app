@@ -85,6 +85,64 @@ class GenerateViewModel : ViewModel() {
 
     fun setLoras(loras: List<LoraItem>) = updateParams { it.copy(loras = loras) }
 
+    /**
+     * 补全 LoRA 预览图（cover）。
+     * 从图库 taskParam 恢复的 LoRA 只有基础字段（无 url/cover），预览图为空。
+     * 优先查本地缓存（10 天有效期），缓存未命中再用 modelName 搜索模型列表，匹配 modelVersionId 后回填 cover。
+     */
+    private fun fillLoraCovers() {
+        val loras = _state.value.params.loras
+        val missing = loras.filter { it.cover.isBlank() }
+        if (missing.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val coverCache = AppServices.coverCache
+                val updated = loras.toMutableList()
+                // 第一轮：查缓存，缓存命中的直接回填
+                val stillMissing = mutableListOf<LoraItem>()
+                for (lora in missing) {
+                    val cached = coverCache.get(lora.modelVersionId)
+                    if (cached != null) {
+                        val idx = updated.indexOfFirst { it.modelVersionId == lora.modelVersionId }
+                        if (idx >= 0) {
+                            updated[idx] = updated[idx].copy(cover = cached)
+                            LogStore.d(TAG, "缓存命中 LoRA cover: ${lora.modelName}")
+                        }
+                    } else {
+                        stillMissing.add(lora)
+                    }
+                }
+                // 缓存命中部分立即更新 UI
+                if (updated != loras) {
+                    setLoras(updated.toList())
+                }
+                // 第二轮：缓存未命中的，调用模型搜索 API 补全
+                for (lora in stillMissing) {
+                    val results = withContext(Dispatchers.IO) {
+                        LiblibApi.searchModels(lora.modelName, LiblibApi.MODEL_TYPE_LORA)
+                    }
+                    // 优先精确匹配 modelVersionId，其次匹配 modelName
+                    val match = results.firstOrNull { it.modelVersionId == lora.modelVersionId }
+                        ?: results.firstOrNull { it.modelName == lora.modelName }
+                    if (match != null) {
+                        val idx = updated.indexOfFirst { it.modelVersionId == lora.modelVersionId }
+                        if (idx >= 0) {
+                            updated[idx] = updated[idx].copy(cover = match.cover)
+                            coverCache.put(lora.modelVersionId, match.cover)
+                            LogStore.d(TAG, "搜索补全 LoRA cover: ${lora.modelName} -> ${match.cover.take(60)}")
+                        }
+                    }
+                }
+                if (updated != loras) {
+                    setLoras(updated.toList())
+                    paramsStore.save(_state.value.params)
+                }
+            } catch (t: Exception) {
+                LogStore.w(TAG, "补全 LoRA cover 失败: ${t.message}")
+            }
+        }
+    }
+
     /** 本地优先（立即生效），本地没有时从服务端上次任务还原 */
     private fun restoreParams() {
         val local = paramsStore.load()
@@ -104,6 +162,8 @@ class GenerateViewModel : ViewModel() {
                             val p = ParamsStore.fromGeniusPayload(payload)
                             _state.update { it.copy(params = p, paramsRestoredFromServer = true) }
                             LogStore.i(TAG, "已从服务端上次任务还原参数: ckpt=${p.checkpointVersionId} loras=${p.loras.size}")
+                            // 服务端 geniusPayload 中 LoRA 有 url 字段（=cover），但本地持久化恢复时可能丢失
+                            fillLoraCovers()
                         }
                     }
                 } catch (t: Exception) {
@@ -436,6 +496,8 @@ class GenerateViewModel : ViewModel() {
                 }
                 paramsStore.save(_state.value.params)
                 LogStore.i(TAG, "图库参数已加载: ${item.createTime} genId=${item.generateId} loras=${p.loras.size}")
+                // 图库 taskParam 中 LoRA 没有 cover 字段，异步补全预览图
+                fillLoraCovers()
             } catch (t: Exception) {
                 LogStore.e(TAG, "图库参数加载失败", t)
                 _state.update { it.copy(lastError = "参数加载失败: ${t.message}") }

@@ -20,6 +20,9 @@ object AppServices {
     lateinit var params: ParamsStore
         private set
 
+    lateinit var coverCache: ModelCoverCache
+        private set
+
     lateinit var imageLoader: ImageLoader
         private set
 
@@ -33,6 +36,7 @@ object AppServices {
         LogStore.init(appContext)
         session = SessionStore(appContext)
         params = ParamsStore(appContext)
+        coverCache = ModelCoverCache(appContext)
         imageLoader = buildImageLoader()
         LogStore.i("App", "服务初始化完成, isLoggedIn=${session.isLoggedIn}")
     }

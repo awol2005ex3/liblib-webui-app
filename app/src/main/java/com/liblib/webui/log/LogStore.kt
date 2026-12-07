@@ -14,7 +14,7 @@ import java.util.Locale
  */
 object LogStore {
 
-    data class Entry(val time: Long, val level: String, val tag: String, val msg: String)
+    data class Entry(val seq: Long, val time: Long, val level: String, val tag: String, val msg: String)
 
     private const val MAX_ENTRIES = 3000
     private const val MAX_LINE_CHARS = 4000
@@ -22,6 +22,7 @@ object LogStore {
     private val entries = ArrayDeque<Entry>()
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var seqCounter = 0L  // 递增序号，保证每条日志 key 唯一，避免 LazyColumn 重复 key 闪退
 
     @Volatile
     private var file: File? = null
@@ -56,7 +57,7 @@ object LogStore {
         if (text.length > MAX_LINE_CHARS) {
             text = text.substring(0, MAX_LINE_CHARS) + "...[truncated ${msg.length - MAX_LINE_CHARS}]"
         }
-        val entry = Entry(System.currentTimeMillis(), level, tag, text)
+        val entry = Entry(seqCounter++, System.currentTimeMillis(), level, tag, text)
         synchronized(lock) {
             entries.addLast(entry)
             while (entries.size > MAX_ENTRIES) entries.removeFirst()

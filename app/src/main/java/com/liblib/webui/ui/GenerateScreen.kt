@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -70,8 +71,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.liblib.webui.data.AppServices
 import com.liblib.webui.data.GenerateParams
 import com.liblib.webui.data.ModelItem
+import com.liblib.webui.data.ossPreview
 import com.liblib.webui.log.LogStore
 import com.liblib.webui.vm.GenerateViewModel
 import kotlin.math.roundToInt
@@ -219,6 +222,7 @@ fun GenerateScreen(
                             index = index,
                             name = lora.modelName,
                             version = lora.modelVersionName,
+                            cover = lora.cover,
                             weight = lora.weight,
                             onWeight = { w -> vm.updateLoraWeight(index, w); vm.persistParams() },
                             onRemove = { vm.removeLora(index) }
@@ -500,12 +504,24 @@ private fun LoraRow(
     index: Int,
     name: String,
     version: String,
+    cover: String,
     weight: Float,
     onWeight: (Float) -> Unit,
     onRemove: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // LoRA 预览图（48dp，OSS 缩略 108px）
+            AsyncImage(
+                model = AppServices.imageRequest(ossPreview(cover, 108)),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                imageLoader = AppServices.imageLoader,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     "#${index + 1}  $name",
@@ -681,6 +697,17 @@ private fun ModelPickerSheet(
                             Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // 预览图（40dp，OSS 缩略 108px）
+                            AsyncImage(
+                                model = AppServices.imageRequest(ossPreview(item.cover, 108)),
+                                contentDescription = item.modelName,
+                                contentScale = ContentScale.Crop,
+                                imageLoader = AppServices.imageLoader,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.modelName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
