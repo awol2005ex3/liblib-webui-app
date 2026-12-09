@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.liblib.webui.data.ApiException
 import com.liblib.webui.data.AppServices
+import com.liblib.webui.data.GalleryDownloader
 import com.liblib.webui.data.GenerateParams
 import com.liblib.webui.data.GalleryItem
 import com.liblib.webui.data.LiblibApi
@@ -40,7 +41,13 @@ data class UiState(
     val gallery: List<GalleryItem> = emptyList(),
     val galleryLoading: Boolean = false,
     val galleryHasMore: Boolean = false,
-    val deletingId: String? = null
+    val deletingId: String? = null,
+    /** 图库多选勾选的图片 id */
+    val selectedGalleryIds: Set<String> = emptySet(),
+    /** 预览大图打包进度：已完成数 / 总数，null 表示未在下载 */
+    val packageProgress: Pair<Int, Int>? = null,
+    /** 打包完成待分享的 zip 文件 */
+    val packageResult: java.io.File? = null
 )
 
 class GenerateViewModel : ViewModel() {
@@ -217,6 +224,12 @@ class GenerateViewModel : ViewModel() {
 
     fun searchLoras(keyword: String) {
         if (!session.isLoggedIn) return
+        // 空关键词不搜索，避免不填搜索词时自动拉出整个 LoRA 列表
+        if (keyword.isBlank()) {
+            LogStore.i(TAG, "LoRA 搜索关键词为空，已忽略")
+            _state.update { it.copy(loraSearchResults = emptyList(), loadingModels = false) }
+            return
+        }
         viewModelScope.launch {
             try {
                 _state.update { it.copy(loadingModels = true) }
@@ -232,6 +245,11 @@ class GenerateViewModel : ViewModel() {
                 }
             }
         }
+    }
+
+    /** 清空 LoRA 搜索结果（打开搜索面板时调用，避免显示上一次的残留结果） */
+    fun clearLoraSearchResults() {
+        _state.update { it.copy(loraSearchResults = emptyList(), loadingModels = false) }
     }
 
     fun addLora(item: ModelItem) {
@@ -503,6 +521,76 @@ class GenerateViewModel : ViewModel() {
             }
         }
     }
+
+    // ---------- 图库：预览大图勾选打包下载 ----------
+
+    /** 切换某张图的勾选状态（多选下载用） */
+    fun toggleGallerySelection(id: String) {
+        _state.update { s ->
+            val next = if (id in s.selectedGalleryIds) s.selectedGalleryIds - id else s.selectedGalleryIds + id
+            s.copy(selectedGalleryIds = next)
+        }
+    }
+
+    /** 全选 / 清空当前已加载的图库 */
+    fun toggleSelectAllGallery() {
+        _state.update { s ->
+            val all = s.gallery.map { it.id }.toSet()
+            s.copy(selectedGalleryIds = if (s.selectedGalleryIds.size == all.size) emptySet() else all)
+        }
+    }
+
+    fun clearGallerySelection() = _state.update { it.copy(selectedGalleryIds = emptySet()) }
+
+    /**
+     * 把当前勾选的图库图片下载为预览大图并打包成 zip，直接存入系统「下载」目录。
+     * 存不进去（Android 9 及以下 / MediaStore 异常）时保留 zip 放进 state，供 UI 走系统分享兜底。
+     */
+    fun downloadSelectedPreviews() {
+        val items = _state.value.gallery.filter { it.id in _state.value.selectedGalleryIds }
+        if (items.isEmpty()) {
+            _state.update { it.copy(lastError = "请先勾选要下载的图片") }
+            return
+        }
+        if (_state.value.packageProgress != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(packageProgress = 0 to items.size, lastError = null, info = null) }
+            try {
+                val result = GalleryDownloader.packagePreviews(items) { done, total ->
+                    _state.update { it.copy(packageProgress = done to total) }
+                }
+                if (result.success == 0) {
+                    throw IllegalStateException("全部 ${result.failed} 张下载失败，请检查网络后重试")
+                }
+                // 直接落盘到系统下载目录（IO 线程）；失败不删 zip，仍可分享兜底
+                val saved = withContext(Dispatchers.IO) {
+                    GalleryDownloader.saveToDownloads(AppServices.appContext, result.file, result.file.name)
+                }
+                val failTip = if (result.failed > 0) "（${result.failed} 张失败）" else ""
+                _state.update {
+                    it.copy(
+                        packageProgress = null,
+                        packageResult = if (saved == null) result.file else null,
+                        info = if (saved != null) {
+                            "已打包 ${result.success} 张预览大图，存入「下载」目录$failTip"
+                        } else {
+                            "已打包 ${result.success} 张$failTip，请在弹出的分享面板中保存"
+                        },
+                        selectedGalleryIds = emptySet()
+                    )
+                }
+                LogStore.i(TAG, "预览大图打包完成: success=${result.success} failed=${result.failed} 存下载目录=${saved != null}")
+            } catch (t: Exception) {
+                LogStore.e(TAG, "预览大图打包失败", t)
+                _state.update {
+                    it.copy(packageProgress = null, lastError = "打包失败: ${t.message}")
+                }
+            }
+        }
+    }
+
+    /** UI 分享完 zip 后调用，避免重复触发 */
+    fun consumePackageResult() = _state.update { it.copy(packageResult = null) }
 
     /** 把图库某张图的历史参数灌入表单并持久化 */
     fun loadParamsFromGallery(item: GalleryItem) {

@@ -2,4 +2,5 @@
 <paths>
     <files-path name="logs" path="logs/" />
     <cache-path name="log_share" path="log_share/" />
+    <cache-path name="gallery_downloads" path="downloads/" />
 </paths>

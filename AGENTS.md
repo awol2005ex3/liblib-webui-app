@@ -74,6 +74,7 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 | `/api/www/img/watermark/check` | 仅逆向 | 水印检查 |
 | `/api/www/account/list`、`/api/www/member/account`、`/api/www/member/packages?packageType=TRAIN\|TEAM`、`/api/www/user-group/bestGroup`、`/api/www/banner/community/getBanner`、`/api/www/landing-activities/getById?id=N`、`/api/www/community/myMsg\|msgCounter`、`/api/www/public/tag/search`、`/api/www/log/acceptor/f`、`/api/www/client/event/report` | 仅逆向·未接入 | 站点通用（账号/套餐/横幅/消息/埋点），页面加载时自动调用，本 app 不需要 |
 | `https://bridge.liblib.art/gateway/sd-api/generate/progress/msg/v3?timestamp=...`（fetch） | 已实测 | 即任务列表端点在页面上的实际调用形态（带 timestamp query） |
+| `/api/www/img/getDownloadUrl` | 仅逆向·勿用 | 站点单图下载：body `{fileUrl,mediaType:1,needAiWaterMark:bool,detailUuid}`，轮询 10 次拿 `downloadUrl`；无水印高清图走会员校验（见 4.10），本项目多图下载不用它 |
 
 **端点发现方法（下次分析新接口用，不用再逆向一遍）**：页面 JS 里有一张明文端点映射表（`_app` chunk 内，形如 `iP:"/gateway/sd-api/gen/tool/gen/history"`）。因为 chunk 文件名 hash 会随发版变化，先在页面执行 `Array.from(document.scripts).map(s=>s.src)` 拿到最新 chunk 列表，再 fetch 后用正则 `[\"'`](.*?(?:sd-api|generate\\/)[^\"'`]*)[\"'`]` 扫字符串；或直接用 4.9 的探测法实测。
 
@@ -302,6 +303,45 @@ return {code:res.j.code, msg:res.j.msg, sample:JSON.stringify(res.j.data).slice(
 ```
 
 注意：返回内容含 token/cookie 时会被 MCP 脱敏（`[BLOCKED:...]`），大响应先 `JSON.stringify(...).slice(0,N)` 截断或只返回 `Object.keys`。页面 JS 源码搜索同理：`fetch(chunkUrl).text()` 后字符串匹配，比 DevTools 省事。
+
+### 4.10 预览大图下载（绕过原图会员限制，2026-12-09 chrome-devtools 实测）
+
+**结论**：站点「下载原图」走 `/api/www/img/getDownloadUrl`（`needAiWaterMark=false` 的无水印高清图要会员），
+但图库条目的 `originalImageId`（原图裸链）拼 OSS 缩放参数后可**公开下载、无需会员、不需 token**，
+且保持原始像素尺寸、体积只有原图几十分之一。这是图库批量下载功能的基础。
+
+**实测数据**（社区图 1080×1920 PNG，浏览器登录态 fetch）：
+
+| URL 形态 | HTTP | 类型 | 体积 | 像素 |
+|---|---|---|---|---|
+| 原图裸链 `...png` | 200 | image/png | 2357KB | 1080×1920 |
+| `?x-oss-process=image/resize,w_2048,m_lfit/format,webp` | 200 | image/webp | 91KB | 1080×1920 |
+| `?x-oss-process=image/resize,w_1024,m_lfit/format,webp` | 200 | image/webp | 更小 | 按比例缩小 |
+
+要点：
+- `w_2048` **只缩小不放大**：原图小于 2048 时保持原始像素，所以能当「高清预览」用；
+- `format,webp` 是体积骤降的关键（PNG→WebP），`x-oss-process` 参数站点白名单域名（`.liblib.cloud`/`.liblib.art`）才生效；
+- GIF 不要转 webp（会变静态），只做 `image/resize,w_N,m_lfit`（`ossPreview()` 已处理）；
+- 下载时带浏览器 UA + `Referer: https://www.liblib.art/` 防防盗链（AppServices / GalleryDownloader 已带）。
+
+**站点下载接口逆向（备用参考）**：
+- `POST /api/www/img/getDownloadUrl`（chunk 5998 模块 1391，函数 `km`/`aj`）：
+  body `{fileUrl: <图URL>, mediaType: 1图/2视频, needAiWaterMark: <bool>, detailUuid}`
+  → `data.downloadUrl`；站点自身轮询 10 次 × 500ms，超时则回退 `fileUrl` 裸链。
+- `checkDownloadModel`（模型下载校验）→ `POST /community/downloadCheck`。
+- `POST /api/www/img/orig/download`（端点映射键 `WD`）为原图下载，未实测参数。
+- 页面下载按钮逻辑（chunk 5998 模块 75517）：非会员 + 去水印开关 → 弹收费弹窗；否则
+  `{originalImageUrl: originalImageId, fileUrl: imageId}` 交给 `getDownloadUrl`。
+
+**注意**：浏览器里 `progress/msg/v3`、`image/history` 等 gateway 接口若返回 `1100000102 Token无效`，
+是浏览器登录态过期（站点自身请求也报），与 App 端 token 无关；App 端重新登录即可。
+
+**落地代码**：[GalleryDownloader.kt](app/src/main/java/com/liblib/webui/data/GalleryDownloader.kt)
+（候选 URL 逐级回退 + zip 打包 + 全程日志），图库页右上角「多选下载」入口勾选后打包。
+打包后**直接存入系统「下载」目录**：`GalleryDownloader.saveToDownloads()` 用
+`MediaStore.Downloads`（Android 10+/API 29+ 无需存储权限，`RELATIVE_PATH=Download`，`IS_PENDING` 事务）；
+Android 9 及以下或 MediaStore 异常时返回 null，才经 FileProvider
+（`file_paths.xml` 的 `gallery_downloads` 路径）走系统分享兜底。
 
 ---
 

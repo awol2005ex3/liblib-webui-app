@@ -479,6 +479,8 @@ fun GenerateScreen(
 
     // ---------- LoRA 选择弹层 ----------
     if (showLoraSheet) {
+        // 打开面板时清空上一次搜索结果，列表只在输入关键词并搜索后出现
+        LaunchedEffect(Unit) { vm.clearLoraSearchResults() }
         ModelPickerSheet(
             title = "添加 LoRA",
             items = state.loraSearchResults,
@@ -656,6 +658,7 @@ private fun ModelPickerSheet(
     searchable: Boolean = false
 ) {
     var query by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf<String?>(null) }
 
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -673,17 +676,35 @@ private fun ModelPickerSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = {
+                            query = it
+                            if (it.isNotBlank()) hint = null
+                        },
                         placeholder = { Text("搜索 LoRA 名称") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(
-                        onClick = { onSearch(query) },
+                        onClick = {
+                            // 不填搜索词不自动拉列表，提示先输入关键词
+                            if (query.isBlank()) {
+                                hint = "请输入关键词后再搜索"
+                            } else {
+                                hint = null
+                                onSearch(query)
+                            }
+                        },
                         modifier = Modifier.height(56.dp)
                     ) { Text("搜索") }
                 }
-                LaunchedEffect(Unit) { onSearch("") }
+                hint?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onSearch(query) }, modifier = Modifier.height(48.dp)) {
