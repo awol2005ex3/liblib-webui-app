@@ -229,6 +229,15 @@ object LiblibApi {
         return list to hasMore
     }
 
+    /** 删除图库图片。POST /gateway/sd-api/gen/tool/gen/img/del {outputId}（已验证真机可用） */
+    fun deleteImage(item: com.liblib.webui.data.GalleryItem): JSONObject {
+        // verified: {outputId: item.outputId} -> code 0, data:true
+        val body = JSONObject().put("outputId", item.outputId)
+        val json = ApiClient.postJson("/gateway/sd-api/gen/tool/gen/img/del", body, session)
+        LogStore.i(TAG, "deleteImage outputId=${item.outputId} -> code=${json.optInt("code")} data=${json.optString("data")} msg=${json.optString("msg")}")
+        return json
+    }
+
     /** 解析图库条目的 taskParam，返回可直接灌入 UI 的参数 */
     fun paramsFromGallery(item: com.liblib.webui.data.GalleryItem): GenerateParams? {
         if (item.taskParam.isNotBlank()) {

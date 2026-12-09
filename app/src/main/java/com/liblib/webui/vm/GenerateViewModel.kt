@@ -39,7 +39,8 @@ data class UiState(
     val info: String? = null,
     val gallery: List<GalleryItem> = emptyList(),
     val galleryLoading: Boolean = false,
-    val galleryHasMore: Boolean = false
+    val galleryHasMore: Boolean = false,
+    val deletingId: String? = null
 )
 
 class GenerateViewModel : ViewModel() {
@@ -470,6 +471,35 @@ class GenerateViewModel : ViewModel() {
                 _state.update {
                     it.copy(galleryLoading = false, lastError = "图库加载失败: ${t.message}")
                 }
+            }
+        }
+    }
+
+    fun deleteGalleryItem(item: GalleryItem) {
+        if (!session.isLoggedIn) {
+            _state.update { it.copy(lastError = "请先登录") }
+            return
+        }
+        if (_state.value.deletingId != null) return
+        viewModelScope.launch {
+            _state.update { it.copy(deletingId = item.id) }
+            try {
+                withContext(Dispatchers.IO) { LiblibApi.deleteImage(item) }
+                _state.update {
+                    it.copy(
+                        gallery = it.gallery.filter { g -> g.id != item.id },
+                        deletingId = null,
+                        info = "已删除 ${item.createTime}"
+                    )
+                }
+                LogStore.i(TAG, "图库删除成功: id=${item.id} outputId=${item.outputId} taskParamLen=${item.taskParam.length}")
+            } catch (t: Exception) {
+                LogStore.e(TAG, "图库删除异常", t)
+                _state.update {
+                    it.copy(deletingId = null, lastError = "删除失败: ${t.message}")
+                }
+                // 异常时也确保重置 deletingId，防止卡死
+                _state.update { it.copy(deletingId = null) }
             }
         }
     }

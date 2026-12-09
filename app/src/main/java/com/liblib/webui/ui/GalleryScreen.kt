@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +71,7 @@ fun GalleryScreen(
 ) {
     val state by vm.state.collectAsState()
     var selected by remember { mutableStateOf<GalleryItem?>(null) }
+    var deleting by remember { mutableStateOf<GalleryItem?>(null) }
 
     LaunchedEffect(Unit) {
         if (state.gallery.isEmpty()) vm.loadGallery(reset = true)
@@ -114,7 +118,7 @@ fun GalleryScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(state.gallery, key = { it.id }) { item ->
-                            GalleryCell(item = item, onClick = { selected = item })
+                            GalleryCell(item = item, isDeleting = state.deletingId == item.id, onClick = { selected = item }, onDelete = { deleting = item })
                         }
                         if (state.galleryHasMore) {
                             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -199,28 +203,61 @@ fun GalleryScreen(
             }
         }
     }
+
+    // ---------- 删除确认对话框 ----------
+    deleting?.let { item ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("删除确认") },
+            text = { Text("确定要删除 ${item.createTime} 的图片吗？") },
+            confirmButton = {
+                Button(onClick = { 
+                    selected = null   // 清除已选中项，防止底部弹窗引用已删除图片
+                    deleting = null; 
+                    vm.deleteGalleryItem(item) 
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } }
+        )
+    }
 }
 
 @Composable
-private fun GalleryCell(item: GalleryItem, onClick: () -> Unit) {
-    Column(
+private fun GalleryCell(
+    item: GalleryItem,
+    isDeleting: Boolean = false,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
     ) {
-        GalleryImage(
-            item = item,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(150.dp)
-        )
-        Text(
-            item.createTime,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-        )
+        Column {
+            GalleryImage(
+                item = item,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(150.dp)
+            )
+            Text(
+                item.createTime,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+        // 右上角删除按钮
+        if (!isDeleting) {
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Icon(Icons.Default.Delete, contentDescription = "删除图片", modifier = Modifier.size(24.dp))
+            }
+        }
     }
 }
 
