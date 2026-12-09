@@ -65,7 +65,8 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 | `/gateway/sd-api/generate/sd3/workFlow/use`、`.../use/history` | 仅逆向 | 快捷生图工作流 |
 | `/gateway/sd-api/generate/feedback/submit` | 仅逆向 | 生成结果反馈 |
 | `/gateway/sd-api/generate/sd-template-task/{startTask,abort,task-list,task-detail,favorite,collect/task-list,feedback,favoriteDetail}` | 仅逆向 | 模板任务体系（startTask=Vt, abort=Pt），未接入 |
-| `/gateway/sd-api/gen/tool/gen/img/del` | 仅逆向 | 删历史图（li，入参 o） |
+| `/gateway/sd-api/generate/image/delete` | 已接入·已实测 | **删图库图片**：`{"idList":["<GalleryItem.id>"]}` → `{code:0,data:true}`（chrome-devtools 实测，2026-12-09） |
+| `/gateway/sd-api/gen/tool/gen/img/del` | 仅逆向·勿用 | 删历史图（端点映射 li），图库页实际不用它；传 `outputId` 不生效 |
 | `/gateway/sd-api/gen/tool/img/model/recommend` | 仅逆向 | 模型推荐（cO） |
 | `/api/www/model/search` | 已实测·参数未确认 | 社区模型搜索；`{page,pageSize}` 与 `{page,pageSize,type:"lora"}` 均 `500 请求模型查询失败`，需站点内部参数，勿用（用上面的 sd-api/model/search） |
 | `/api/www/img/group/search` | 仅逆向 | 首页图片分组 |
@@ -107,6 +108,7 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 | 单任务进度 | `/gateway/sd-api/generate/progress/msg/v3/{generateId}` | `{"flag":0}` | 单个 TaskInfo 对象 |
 | **取消任务** | `/gateway/sd-api/generate/stop-anyway` | `{"generateId":"859225147"}` | — |
 | **图库（历史）** | `/gateway/sd-api/generate/image/history` | `{"pageNo":1,"pageSize":18}` | `{"list":[GalleryItem],"total","pageNo","pageSize","offset","hasMore"}` |
+| **删除图库图片** | `/gateway/sd-api/generate/image/delete` | `{"idList":["<GalleryItem.id>"]}`（**id 字段，不是 outputId**；可传多个 id 批量删） | `true`（包在 `{code,msg,data}` 中） |
 | 生成图片参数（备用） | `/gateway/sd-api/gen/tool/result/img/param` | 参数名未确认（imageId/outputId/id 均 400），**暂不使用** | — |
 | 另一历史（空） | `/gateway/sd-api/gen/tool/gen/history` | `{"pageNo":1,"pageSize":N}` | `{list:[],total}` 实测为空，勿用 |
 | V3 快捷生图历史 | `/gateway/sd-api/generate/sd3/image/history` | `{"pageNo":1,"pageSize":N}` | 另一套结构（modelKey 等），非本 app 所用流程 |
