@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -280,6 +281,20 @@ fun GalleryScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("历史图片", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    val index = state.gallery.indexOfFirst { it.id == item.id }
+                    IconButton(
+                        onClick = { state.gallery.getOrNull(index - 1)?.let { selected = it } },
+                        enabled = index > 0
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "上一张")
+                    }
+                    IconButton(
+                        onClick = { state.gallery.getOrNull(index + 1)?.let { selected = it } },
+                        enabled = index >= 0 && index < state.gallery.lastIndex
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "下一张")
+                    }
+                    Text("${index + 1}/${state.gallery.size}", fontSize = 12.sp)
                     IconButton(onClick = { selected = null }) {
                         Icon(Icons.Default.Close, contentDescription = "关闭")
                     }
