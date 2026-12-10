@@ -8,6 +8,8 @@
 4. **图库历史参数加载** —— 浏览历史生成图片，一键把该图的完整参数（含 6 个 LoRA 权重）带回表单
 5. **任务进度与取消** —— 3 秒轮询进度，可随时取消；app 重启自动恢复对进行中任务的跟踪
 6. **详细日志 + 导出** —— 全部网络请求/响应、登录、任务状态落盘，支持一键导出分享排查
+7. **图库多选打包下载** —— 勾选多张图，预览大图（OSS 缩放）打包为 zip，直接存入系统「下载」目录（Android 10+ 走 MediaStore，低版本回退系统分享）
+8. **高清修复（HiResFix）** —— 开关开启后自动生成 hiResFixInfo，重绘幅度/步数/放大倍率可编辑并持久化
 
 ## 功能清单（对照 PLAN.md）
 
@@ -44,6 +46,8 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 3. 点「生成图片」→ 进度卡片实时显示，可取消
 4. 顶栏🖼 图库图标 → 点历史图片 →「加载该图历史参数」→ 回主界面直接改直接生成
 5. 顶栏 ☰ 日志图标 → 查看运行日志 →「导出」走系统分享面板发出 txt
+6. 图库右上角「多选下载」勾选多张图片 →「打包下载」生成 zip → 直接存入系统「下载」目录；也可点右上角删除图标删除单张图（经 `/gateway/sd-api/generate/image/delete`）
+7. 主界面「高清修复 HiResFix」开关打开后，重绘幅度/步数/放大倍率生效并随参数持久化
 
 ## 代码结构
 
@@ -56,15 +60,21 @@ app/src/main/java/com/liblib/webui/
 │   ├── Models.kt            # ModelItem / LoraItem / GenerateParams / TaskInfo / GalleryItem
 │   ├── ParamsStore.kt       # 上次绘图参数持久化 + geniusPayload/taskParam 解析
 │   ├── SessionStore.kt      # 登录会话（EncryptedSharedPreferences 加密存储）
-│   └── AppServices.kt       # 全局服务入口
+│   ├── AppServices.kt       # 全局服务入口
+│   └── ModelCoverCache.kt   # LoRA 缩略图 cover 缓存（10 天有效期，避免每次恒搜索 API）
 ├── vm/GenerateViewModel.kt  # 主界面状态、提交、3s 轮询、取消、图库
 ├── ui/
 │   ├── GenerateScreen.kt    # 主界面（提示词/LoRA/参数/进度/结果）
 │   ├── LoginScreen.kt       # WebView 登录 + Cookie 捕获
-│   ├── GalleryScreen.kt     # 图库 + 历史参数加载
+│   ├── GalleryScreen.kt     # 图库 + 历史参数加载（点选、多选、删除、打包下载、前后切换）
 │   └── LogScreen.kt         # 日志查看 + 导出
 └── log/LogStore.kt          # 内存环形缓冲 + 落盘 + 导出
 ```
+
+补充说明：
+- **LoRA 权重** 支持滑条与手动输入框双向同步（0~1.5，滑杆拖动同时更新输入框，输入框合法值时同步滑条）
+- **LoRA cover** 缺失时先查 ModelCoverCache（10 天有效期），再按模型名搜索 API 补全并写回缓存
+- **图片加载** 统一走 Coil，带浏览器 UA/Referer；失败时写日志并回退下一级候选 URL（原图 → 水印图，预览走 ossPreview 缩放参数）
 
 ## API 接口文档
 

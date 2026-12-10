@@ -136,7 +136,7 @@ data class TaskInfo(
     val currentSteps: Int,
     val totalStep: Int,
     val estTimeLeft: Int,
-    val statusMsg: String,
+    var statusMsg: String,
     val errMsg: String,
     val subTypeName: String,
     val imageUrls: List<String>,
@@ -161,7 +161,7 @@ data class TaskInfo(
                     if (url.isNotBlank()) images.add(url)
                 }
             }
-            return TaskInfo(
+            var taskInfo= TaskInfo(
                 generateId = o.optString("generateId"),
                 subStatus = o.optInt("subStatus", -1),
                 percent = o.optInt("percentCompleted", 0),
@@ -174,6 +174,10 @@ data class TaskInfo(
                 imageUrls = images,
                 raw = o
             )
+            if ("null".equals(taskInfo.statusMsg)){
+                taskInfo.statusMsg =""
+            }
+            return taskInfo
         }
     }
 }

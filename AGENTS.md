@@ -10,7 +10,9 @@
 - **语言/框架**：Kotlin 1.9.22 + Jetpack Compose（Material3），AGP 8.2.2，compileSdk 34，minSdk 26
 - **架构**：轻量 MVVM —— 单 Activity + `GenerateViewModel`（StateFlow）+ 数据层对象；**不引入 Hilt/Ktor/Retrofit**，网络用 OkHttp 直连，JSON 用 `org.json`
 - **导航**：状态式导航（`enum class Screen`），不引入 Navigation-Compose
-- **依赖注入**：全局服务走 `AppServices` 单例（`session` / `params`），不要新建 DI 框架
+- **依赖注入**：全局服务走 `AppServices` 单例（`session` / `params` / `coverCache`（LoRA cover 缓存）/ `imageLoader`），不要新建 DI 框架
+- **图片加载**：统一走 Coil，通过 `AppServices.imageRequest()` 构造（带浏览器 UA + Referer + 失败日志 Listener）；不要裸 URL 直连 liblib CDN（易被防盗链拦截）
+- **预览图**：所有图片必须走 `ossPreview()` 拼 OSS 缩放参数（白名单域名 `.liblib.cloud`/`.liblib.art` 才生效，GIF 不转 webp），不要加载全尺寸原图 PNG
 - **并发**：ViewModel 内 `viewModelScope`；所有网络调用必须 `withContext(Dispatchers.IO)` 包裹（main-safe），IO 细节收敛在 data 层
 - **注释与日志文案**：一律中文
 
@@ -22,8 +24,9 @@
 4. **不要在高频路径打日志**：输入框 onValueChange 链路上的 `ParamsStore.save()` 不打日志（会刷屏）；只在提交、加载、登录等事件点打 INFO
 5. **UI 触控规范**：主按钮 ≥52dp 高，区块间距 ≥16dp，可点条目 ≥48dp（针对手机误触痛点，不允许做成紧凑 PC 布局）
 6. **LoRA 必须全部平铺展示**：不允许折叠/横向滚动隐藏（这是本 app 存在的首要理由）
-7. **改动 payload 结构时**：对照下方 API 参考的字段表，并在真机验证一次提交（用户负责实机测试）
-8. **编译验证**：改完必须跑 `.\gradlew.bat :app:assembleDebug` 通过才算完成
+7. **LoRA cover 必须补全**：从 `taskParam` 恢复的 LoRA 无 cover 字段时，先查 ModelCoverCache（10 天 TTL），再按模型名搜索 API 补全；禁止 UI 渲染空缩略图
+8. **改动 payload 结构时**：对照下方 API 参考的字段表，并在真机验证一次提交（用户负责实机测试）
+9. **编译验证**：改完必须跑 `.\gradlew.bat :app:assembleDebug` 通过才算完成
 
 ## 3. 构建与测试
 
@@ -41,7 +44,7 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 ## 4. API 参考（liblib.art 逆向分析，2026-12 实测有效）
 
 > 分析来源：`https://www.liblib.art/sd` 页面 JS bundle（`_app`、`sd`、`5998`、`3122` 等 chunk）+ 浏览器登录态实际请求验证。
-> 代码落地位置：[ApiClient.kt](app/src/main/java/com/liblib/webui/data/ApiClient.kt)、[LiblibApi.kt](app/src/main/java/com/liblib/webui/data/LiblibApi.kt)
+> 代码落地位置：[ApiClient.kt](app/src/main/java/com/liblib/webui/data/ApiClient.kt)、[LiblibApi.kt](app/src/main/java/com/liblib/webui/data/LiblibApi.kt)、[GalleryDownloader.kt](app/src/main/java/com/liblib/webui/data/GalleryDownloader.kt)、[ModelCoverCache.kt](app/src/main/java/com/liblib/webui/data/ModelCoverCache.kt)
 
 ### 4.0 全端点总清单（分析过程中出现过的全部 API，勿重复摸索）
 
