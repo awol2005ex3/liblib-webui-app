@@ -137,7 +137,7 @@ data class TaskInfo(
     val totalStep: Int,
     val estTimeLeft: Int,
     var statusMsg: String,
-    val errMsg: String,
+    var errMsg: String,
     val subTypeName: String,
     val imageUrls: List<String>,
     val raw: JSONObject
@@ -176,6 +176,9 @@ data class TaskInfo(
             )
             if ("null".equals(taskInfo.statusMsg)){
                 taskInfo.statusMsg =""
+            }
+            if ("null".equals(taskInfo.errMsg)){
+                taskInfo.errMsg =""
             }
             return taskInfo
         }
