@@ -23,6 +23,23 @@ object LiblibApi {
 
     private val session: SessionStore get() = AppServices.session
 
+    // ---------- 账户积分 / 算力 ----------
+
+    /**
+     * 查询剩余可用积分（算力）。
+     * GET https://api2.liblib.art/api/www/member/account?isApp=false
+     * 响应 data.accountLevelName + data.attr.{usablePower,totalPower,usedPower,freeUsablePower,rechargeUsablePower}
+     * （chrome-devtools 实测 2026-12-10：可用算力在 data.attr.usablePower）
+     */
+    fun accountInfo(): AccountInfo {
+        val json = ApiClient.getJson("/api/www/member/account?isApp=false", session)
+        val data = json.optJSONObject("data") ?: JSONObject()
+        val info = AccountInfo.fromJson(data)
+        LogStore.i(TAG, "账户积分: ${info.accountLevelName} 可用=${info.usablePower} " +
+            "总=${info.totalPower} 已用=${info.usedPower} 免费=${info.freeUsablePower} 充值=${info.rechargeUsablePower}")
+        return info
+    }
+
     // ---------- 模型列表 ----------
 
     fun searchModels(keyword: String, modelTypeId: Int, subscribeType: Int = 1): List<ModelItem> {

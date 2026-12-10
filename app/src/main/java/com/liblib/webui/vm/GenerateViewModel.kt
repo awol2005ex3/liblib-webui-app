@@ -2,6 +2,7 @@ package com.liblib.webui.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.liblib.webui.data.AccountInfo
 import com.liblib.webui.data.ApiException
 import com.liblib.webui.data.AppServices
 import com.liblib.webui.data.GalleryDownloader
@@ -27,6 +28,9 @@ import org.json.JSONObject
 
 data class UiState(
     val loggedIn: Boolean = false,
+    /** 账户剩余可用积分（算力）；null 表示尚未加载/未登录 */
+    val account: AccountInfo? = null,
+    val accountLoading: Boolean = false,
     val params: GenerateParams = GenerateParams(),
     val paramsRestoredFromServer: Boolean = false,
     val ckptList: List<ModelItem> = emptyList(),
@@ -67,6 +71,7 @@ class GenerateViewModel : ViewModel() {
         restoreParams()
         loadCheckpointList()
         resumeRunningTask()
+        loadAccount()
     }
 
     fun refreshLoginState() {
@@ -74,15 +79,35 @@ class GenerateViewModel : ViewModel() {
         LogStore.d(TAG, "登录状态: ${session.isLoggedIn}")
     }
 
+    /** 加载剩余可用积分（算力），失败不打断主流程，仅记日志 */
+    fun loadAccount() {
+        if (!session.isLoggedIn) {
+            _state.update { it.copy(account = null) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(accountLoading = true) }
+            try {
+                val info = withContext(Dispatchers.IO) { LiblibApi.accountInfo() }
+                _state.update { it.copy(account = info, accountLoading = false) }
+            } catch (t: Exception) {
+                LogStore.w(TAG, "加载账户积分失败: ${t.message}")
+                _state.update { it.copy(accountLoading = false) }
+            }
+        }
+    }
+
     fun onLoginResult() {
         refreshLoginState()
         loadCheckpointList()
         resumeRunningTask()
+        loadAccount()
     }
 
     fun onLogout() {
         session.clear()
         refreshLoginState()
+        _state.update { it.copy(account = null) }
     }
 
     // ---------- 参数 ----------
@@ -344,6 +369,8 @@ class GenerateViewModel : ViewModel() {
                     LogStore.i(TAG, "任务已创建 generateId=$genId")
                     watchTask(genId)
                 }
+                // 提交会消耗积分，刷新余额（失败不影响任务本身）
+                loadAccount()
             } catch (t: Exception) {
                 LogStore.e(TAG, "提交失败", t)
                 _state.update { it.copy(submitting = false, lastError = "提交失败: ${t.message}") }

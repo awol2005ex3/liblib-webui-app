@@ -128,6 +128,33 @@ data class GenerateParams(
     val text2imgExtras: JSONObject = JSONObject()
 )
 
+/**
+ * 账户算力/积分信息 —— 来自 GET /api/www/member/account 的 data + data.attr。
+ * liblib 网页端「可用算力」即用户口中的「可用积分」，UI 展示 usablePower。
+ */
+data class AccountInfo(
+    val accountLevelName: String,   // 会员等级名，如「非会员」「VIP」
+    val usablePower: Int,           // 剩余可用积分（算力），UI 主展示值
+    val totalPower: Int,            // 总积分
+    val usedPower: Int,             // 已用积分
+    val freeUsablePower: Int,       // 免费可用积分
+    val rechargeUsablePower: Int    // 充值可用积分
+) {
+    companion object {
+        fun fromJson(data: JSONObject): AccountInfo {
+            val attr = data.optJSONObject("attr") ?: JSONObject()
+            return AccountInfo(
+                accountLevelName = data.optString("accountLevelName").ifBlank { "未知" },
+                usablePower = attr.optInt("usablePower", 0),
+                totalPower = attr.optInt("totalPower", 0),
+                usedPower = attr.optInt("usedPower", 0),
+                freeUsablePower = attr.optInt("freeUsablePower", 0),
+                rechargeUsablePower = attr.optInt("rechargeUsablePower", 0)
+            )
+        }
+    }
+}
+
 /** 任务列表/进度项（只取 UI 需要的字段，保留原始 JSON） */
 data class TaskInfo(
     val generateId: String,

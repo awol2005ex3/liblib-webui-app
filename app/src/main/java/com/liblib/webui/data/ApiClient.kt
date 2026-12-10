@@ -105,6 +105,66 @@ object ApiClient {
         }
     }
 
+    /**
+     * GET JSON，返回解析后的整个响应对象 {code,msg,data}。
+     * 与 postJson 共用站点请求头/日志/包络错误处理，仅方法与 body 不同。
+     * path 可自带 query（如 /api/www/member/account?isApp=false），timestamp 用 & 追加。
+     */
+    fun getJson(path: String, session: SessionStore): JSONObject {
+        val sep = if (path.contains("?")) "&" else "?"
+        val url = resolveUrl(path) + sep + "timestamp=${System.currentTimeMillis()}"
+
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Origin", "https://www.liblib.art")
+            .header("Referer", "https://www.liblib.art/")
+
+        if (session.token.isNotBlank()) reqBuilder.header("token", session.token)
+        if (session.webid.isNotBlank()) reqBuilder.header("webid", session.webid)
+        if (session.cookie.isNotBlank()) reqBuilder.header("Cookie", session.cookie)
+
+        LogStore.d(TAG, ">>> GET $path")
+
+        val request = reqBuilder.build()
+        val response = try {
+            client.newCall(request).execute()
+        } catch (io: IOException) {
+            LogStore.e(TAG, "!!! 网络异常 GET $path: ${io.message}", io)
+            throw IOException("网络异常: ${io.message}")
+        }
+
+        response.use { resp ->
+            val respBody = resp.body?.string() ?: ""
+            LogStore.d(TAG, "<<< GET $path http=${resp.code} len=${respBody.length}")
+            LogStore.d(TAG, "    resp=${truncate(respBody, 3000)}")
+
+            if (resp.code == 401) {
+                throw ApiException(401, "登录失效(http401)，请重新登录")
+            }
+            if (respBody.isBlank()) {
+                throw ApiException(resp.code, "响应为空 (http ${resp.code})")
+            }
+            val json = try {
+                JSONObject(respBody)
+            } catch (e: Exception) {
+                LogStore.e(TAG, "响应非 JSON: ${truncate(respBody, 500)}", e)
+                throw ApiException(resp.code, "响应解析失败: ${truncate(respBody, 200)}")
+            }
+            val code = json.optInt("code", 0)
+            if (code == 401 || code == 1100000101) {
+                throw ApiException(code, json.optString("msg", "登录失效，请重新登录"))
+            }
+            if (code != 0) {
+                val msg = json.optString("msg", "未知错误")
+                LogStore.w(TAG, "业务错误 code=$code msg=$msg path=$path")
+                throw ApiException(code, msg)
+            }
+            return json
+        }
+    }
+
     fun truncate(s: String, max: Int): String =
         if (s.length <= max) s else s.substring(0, max) + "...[+${s.length - max}chars]"
 }

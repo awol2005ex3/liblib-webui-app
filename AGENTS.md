@@ -75,7 +75,8 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 | `/api/www/img/group/search` | 仅逆向 | 首页图片分组 |
 | `/api/www/img/generate` | 仅逆向 | 首页生成入口 |
 | `/api/www/img/watermark/check` | 仅逆向 | 水印检查 |
-| `/api/www/account/list`、`/api/www/member/account`、`/api/www/member/packages?packageType=TRAIN\|TEAM`、`/api/www/user-group/bestGroup`、`/api/www/banner/community/getBanner`、`/api/www/landing-activities/getById?id=N`、`/api/www/community/myMsg\|msgCounter`、`/api/www/public/tag/search`、`/api/www/log/acceptor/f`、`/api/www/client/event/report` | 仅逆向·未接入 | 站点通用（账号/套餐/横幅/消息/埋点），页面加载时自动调用，本 app 不需要 |
+| `/api/www/member/account?isApp=false` | 已接入·已实测 | **GET**（本 app 唯一 GET 接口）：剩余可用积分/算力，见 4.8；响应 `data.attr.usablePower` = 页面「可用算力」，`data.accountLevelName`=会员等级；调用封装 `LiblibApi.accountInfo()` + `ApiClient.getJson()` |
+| `/api/www/account/list`、`/api/www/member/packages?packageType=TRAIN\|TEAM`、`/api/www/user-group/bestGroup`、`/api/www/banner/community/getBanner`、`/api/www/landing-activities/getById?id=N`、`/api/www/community/myMsg\|msgCounter`、`/api/www/public/tag/search`、`/api/www/log/acceptor/f`、`/api/www/client/event/report` | 仅逆向·未接入 | 站点通用（账号/套餐/横幅/消息/埋点），页面加载时自动调用，本 app 不需要 |
 | `https://bridge.liblib.art/gateway/sd-api/generate/progress/msg/v3?timestamp=...`（fetch） | 已实测 | 即任务列表端点在页面上的实际调用形态（带 timestamp query） |
 | `/api/www/img/getDownloadUrl` | 仅逆向·勿用 | 站点单图下载：body `{fileUrl,mediaType:1,needAiWaterMark:bool,detailUuid}`，轮询 10 次拿 `downloadUrl`；无水印高清图走会员校验（见 4.10），本项目多图下载不用它 |
 
@@ -107,6 +108,7 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 | 功能 | 端点 | 请求 body | 响应 data |
 |---|---|---|---|
 | 模型搜索（底模/LoRA/VAE） | `/gateway/sd-api/model/search` | `{"keyword":"","modelTypeId":1\|5\|11,"subscribeType":1}`（1=Checkpoint，5=LORA，11=VAE；`subscribeType:1`=已订阅/我的） | `ModelItem[]`：`modelId, modelVersionId, modelName, modelVersionName, cover, baseType, triggerWord, suffix, defaultModel` |
+| **剩余可用积分（算力）** | `GET /api/www/member/account?isApp=false` | 无 body（唯一 GET 接口） | `{accountLevelName, attr:{usablePower,totalPower,usedPower,freeUsablePower,rechargeUsablePower}}`，见 4.8 |
 | **提交生图** | `/gateway/sd-api/generate/image` | 见 4.4 | 未知（见 4.6 风险） |
 | 任务列表 | `/gateway/sd-api/generate/progress/msg/v3` | `{"pageNo":1,"pageSize":10,"bizType":"SD"}` | `TaskInfo[]`（最近任务，含已完成出图的） |
 | 单任务进度 | `/gateway/sd-api/generate/progress/msg/v3/{generateId}` | `{"flag":0}` | 单个 TaskInfo 对象 |
@@ -214,6 +216,29 @@ D:\Android\sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 `taskParam` 解析与 4.4 同构（多出 `checkPointName`、`baseType`、`reviewPrompt` 等字段，`text2img`/`additionalNetwork` 结构一致），复用 `ParamsStore.fromGeniusPayload()`；`taskParam` 为空时回退 `param`（扁平，无 LoRA）。
 
 ### 4.8 实测原始样例（登录态真实响应片段，供对照校验）
+
+**账户积分/算力** `GET /api/www/member/account?isApp=false`（chrome-devtools 实测 2026-12-10）：
+
+```jsonc
+// code:0, 关键字段（余额在 data.attr 下）：
+{
+  "data": {
+    "accountLevelName": "非会员",       // 会员等级名
+    "attr": {
+      "usablePower": 7,                // ← 剩余可用积分/算力（页面「可用算力」，UI 主展示）
+      "totalPower": 20,                // 总积分
+      "usedPower": 13,                 // 已用积分
+      "freeUsablePower": 7,            // 免费可用
+      "rechargeUsablePower": 0,        // 充值可用
+      "totalSpace": 3221225472,        // 云空间（本 app 未用）
+      "usedSpace": 932430398,
+      "taskCanSubmit": 1
+    }
+  }
+}
+// 语义：liblib 把生图额度叫「算力」，数值即用户口中的「积分/点数」。
+// 请求头同其他接口（token/webid/cookie），GET 无 body；响应包络 code==0 判定一致。
+```
 
 **模型搜索** `POST /gateway/sd-api/model/search` → `{"keyword":"","modelTypeId":5,"subscribeType":1}`：
 

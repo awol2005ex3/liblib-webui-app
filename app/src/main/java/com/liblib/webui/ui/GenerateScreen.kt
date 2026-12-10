@@ -172,6 +172,53 @@ fun GenerateScreen(
                 }
             }
 
+            // ---------- 剩余可用积分 ----------
+            if (state.loggedIn) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                    )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("剩余可用积分", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer)
+                            val acc = state.account
+                            if (acc != null) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text("${acc.usablePower}", fontSize = 30.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("点可用 · ${acc.accountLevelName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                }
+                                Text(
+                                    "总计 ${acc.totalPower} · 已用 ${acc.usedPower} " +
+                                        "（免费 ${acc.freeUsablePower} / 充值 ${acc.rechargeUsablePower}）",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            } else {
+                                Text(
+                                    if (state.accountLoading) "加载中…" else "未获取到余额，点右侧刷新",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                        IconButton(onClick = { vm.loadAccount() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新积分")
+                        }
+                    }
+                }
+            }
+
             // ---------- 提示词 ----------
             SectionTitle("提示词 (Prompt)")
             OutlinedTextField(
